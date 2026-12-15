@@ -1,0 +1,42 @@
+
+CREATE TABLE dbo.TaxCheckResults
+(
+    TaxCheckResultId    BIGINT IDENTITY(1,1) NOT NULL,
+
+    ReceiptId           BIGINT       NOT NULL,
+    BatchId             BIGINT       NOT NULL,
+    RuleId              INT          NOT NULL,
+
+    ResultStatus        TINYINT      NOT NULL,   -- напр. 0 = Unknown, 1 = Passed, 2 = Failed, 3 = Warning
+    CheckedAt           DATETIME2(7) NOT NULL CONSTRAINT DF_TaxCheckResults_CheckedAt DEFAULT (SYSUTCDATETIME()),
+
+    CreatedAt           DATETIME2(7) NOT NULL CONSTRAINT DF_TaxCheckResults_CreatedAt DEFAULT (SYSUTCDATETIME()),
+    CreatedBy           NVARCHAR(128) NULL,
+    ModifiedAt          DATETIME2(7) NULL,
+    ModifiedBy          NVARCHAR(128) NULL,
+
+    CONSTRAINT PK_TaxCheckResults PRIMARY KEY CLUSTERED (TaxCheckResultId),
+    CONSTRAINT FK_TaxCheckResults_Receipt
+        FOREIGN KEY (ReceiptId) REFERENCES dbo.Receipts (ReceiptId),
+    CONSTRAINT FK_TaxCheckResults_Batch
+        FOREIGN KEY (BatchId) REFERENCES dbo.Batches (BatchId),
+    CONSTRAINT FK_TaxCheckResults_Rule
+        FOREIGN KEY (RuleId) REFERENCES dbo.TaxRules (RuleId),
+    CONSTRAINT CK_TaxCheckResults_ResultStatus
+        CHECK (ResultStatus IN (0, 1, 2, 3))
+);
+
+CREATE NONCLUSTERED INDEX IX_TaxCheckResults_ReceiptId
+    ON dbo.TaxCheckResults (ReceiptId)
+    INCLUDE (BatchId, RuleId, ResultStatus, CheckedAt);
+
+CREATE NONCLUSTERED INDEX IX_TaxCheckResults_BatchId
+    ON dbo.TaxCheckResults (BatchId)
+    INCLUDE (ReceiptId, RuleId, ResultStatus, CheckedAt);
+
+CREATE NONCLUSTERED INDEX IX_TaxCheckResults_RuleId
+    ON dbo.TaxCheckResults (RuleId, ResultStatus)
+    INCLUDE (ReceiptId, BatchId, CheckedAt);
+
+CREATE NONCLUSTERED INDEX IX_TaxCheckResults_CheckedAt
+    ON dbo.TaxCheckResults (CheckedAt DESC);
