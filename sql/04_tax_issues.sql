@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS TaxIssues (
     CheckedAt      TEXT    NOT NULL DEFAULT (datetime('now')),
     Status         TEXT    NOT NULL DEFAULT 'New' CHECK (Status IN ('New', 'InReview', 'Resolved', 'Ignored')),
 
-    FOREIGN KEY (CheckResultId) REFERENCES TaxCheckResults(CheckResultId) ON DELETE CASCADE,
+    FOREIGN KEY (CheckResultId) REFERENCES TaxCheckResults(TaxCheckResultId) ON DELETE CASCADE,
     FOREIGN KEY (ReceiptId)     REFERENCES Receipts(ReceiptId) ON DELETE CASCADE,
     FOREIGN KEY (BatchId)       REFERENCES ImportBatches(BatchId) ON DELETE CASCADE
 );
