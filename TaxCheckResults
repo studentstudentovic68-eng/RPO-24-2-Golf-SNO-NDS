@@ -6,13 +6,8 @@ CREATE TABLE IF NOT EXISTS TaxCheckResults
     ReceiptId           INTEGER NOT NULL,
     BatchId             INTEGER NOT NULL,
     RuleId              INTEGER NOT NULL,
-
-    -- Результат
-    ResultStatus        INTEGER NOT NULL
-                        CHECK (ResultStatus IN (0, 1, 2, 3)),
-                        -- 0 = Unknown, 1 = Passed, 2 = Failed, 3 = Warning
+    ResultStatus        INTEGER NOT NULL CHECK (ResultStatus IN (0, 1, 2, 3)),
     CheckedAt           TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-
     CreatedAt           TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     CreatedBy           TEXT    NULL,
     ModifiedAt          TEXT    NULL,
@@ -22,13 +17,12 @@ CREATE TABLE IF NOT EXISTS TaxCheckResults
         FOREIGN KEY (ReceiptId) REFERENCES Receipts (ReceiptId)
         ON UPDATE CASCADE ON DELETE RESTRICT,
     CONSTRAINT FK_TaxCheckResults_Batch
-        FOREIGN KEY (BatchId) REFERENCES Batches (BatchId)
+        FOREIGN KEY (BatchId) REFERENCES ImportBatches (BatchId)
         ON UPDATE CASCADE ON DELETE RESTRICT,
     CONSTRAINT FK_TaxCheckResults_Rule
         FOREIGN KEY (RuleId) REFERENCES TaxRules (RuleId)
         ON UPDATE CASCADE ON DELETE RESTRICT
 );
-
 
 CREATE INDEX IF NOT EXISTS IX_TaxCheckResults_ReceiptId
     ON TaxCheckResults (ReceiptId);
