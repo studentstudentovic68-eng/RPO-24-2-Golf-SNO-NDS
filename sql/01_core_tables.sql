@@ -2,7 +2,7 @@ PRAGMA foreign_keys = ON;
 
 -- Пакеты импорта кассовых чеков
 CREATE TABLE IF NOT EXISTS ImportBatches (
-    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    BatchId INTEGER PRIMARY KEY AUTOINCREMENT,
     BatchName TEXT NOT NULL,
     ImportedAt TEXT NOT NULL DEFAULT (datetime('now')),
     SourceFile TEXT,
@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS ImportBatches (
 
 -- Кассовые чеки
 CREATE TABLE IF NOT EXISTS Receipts (
-    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ReceiptId INTEGER PRIMARY KEY AUTOINCREMENT,
     BatchId INTEGER NOT NULL,
     FiscalDocumentNumber TEXT NOT NULL,
     ReceiptDateTime TEXT NOT NULL,
@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS Receipts (
     TotalAmount REAL NOT NULL CHECK (TotalAmount >= 0),
     VatRate REAL,
     VatAmount REAL DEFAULT 0 CHECK (VatAmount >= 0),
-    FOREIGN KEY (BatchId) REFERENCES ImportBatches(Id) ON DELETE CASCADE
+    FOREIGN KEY (BatchId) REFERENCES ImportBatches(BatchId) ON DELETE CASCADE
 );
 
 CREATE INDEX IF NOT EXISTS IX_Receipts_BatchId ON Receipts(BatchId);
