@@ -2,7 +2,7 @@
 BEGIN;
 
 CREATE TABLE IF NOT EXISTS TaxRules (
-    id          INTEGER PRIMARY KEY,
+    RuleId      INTEGER PRIMARY KEY,
     tax_system  TEXT    NOT NULL,            -- проверяемая СНО
     vat_rate    INTEGER,                     -- допустимая ставка, %; NULL = без НДС
     valid_from  TEXT    NOT NULL,            -- ГГГГ-ММ-ДД
@@ -11,11 +11,11 @@ CREATE TABLE IF NOT EXISTS TaxRules (
     note        TEXT,
 
     CHECK (tax_system IN ('OSN', 'USN_D', 'USN_DR', 'AUSN', 'PSN', 'ESHN', 'NPD')),
-    CHECK (vat_rate IN (0, 5, 7, 10, 22)),
+    CHECK (vat_rate IS NULL OR vat_rate IN (0, 5, 7, 10, 22)),
     CHECK (is_active IN (0, 1)),
     -- только существующие даты в формате ГГГГ-ММ-ДД
     CHECK (date(valid_from, '+0 days') IS valid_from),
-    CHECK (date(valid_to, '+0 days') IS valid_to),
+    CHECK (valid_to IS NULL OR date(valid_to, '+0 days') IS valid_to),
     CHECK (valid_to IS NULL OR valid_to >= valid_from),
     CHECK (valid_from BETWEEN '2001-01-01' AND '2100-12-31'),
     CHECK (valid_to IS NULL OR valid_to <= '2100-12-31')
@@ -45,7 +45,7 @@ BEGIN
     SELECT RAISE(ABORT, 'Периоды активных правил пересекаются')
     WHERE EXISTS (
         SELECT 1 FROM TaxRules t
-        WHERE t.is_active = 1 AND t.id <> OLD.id
+        WHERE t.is_active = 1 AND t.RuleId <> OLD.RuleId
           AND t.tax_system = NEW.tax_system
           AND t.vat_rate IS NEW.vat_rate
           AND t.valid_from <= COALESCE(NEW.valid_to, '9999-12-31')
