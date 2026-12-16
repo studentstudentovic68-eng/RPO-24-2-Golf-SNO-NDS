@@ -1,42 +1,46 @@
+PRAGMA foreign_keys = ON;
 
-CREATE TABLE dbo.TaxCheckResults
+CREATE TABLE IF NOT EXISTS TaxCheckResults
 (
-    TaxCheckResultId    BIGINT IDENTITY(1,1) NOT NULL,
+    TaxCheckResultId    INTEGER PRIMARY KEY AUTOINCREMENT,
+    ReceiptId           INTEGER NOT NULL,
+    BatchId             INTEGER NOT NULL,
+    RuleId              INTEGER NOT NULL,
 
-    ReceiptId           BIGINT       NOT NULL,
-    BatchId             BIGINT       NOT NULL,
-    RuleId              INT          NOT NULL,
+    -- Результат
+    ResultStatus        INTEGER NOT NULL
+                        CHECK (ResultStatus IN (0, 1, 2, 3)),
+                        -- 0 = Unknown, 1 = Passed, 2 = Failed, 3 = Warning
+    CheckedAt           TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
 
-    ResultStatus        TINYINT      NOT NULL,   -- напр. 0 = Unknown, 1 = Passed, 2 = Failed, 3 = Warning
-    CheckedAt           DATETIME2(7) NOT NULL CONSTRAINT DF_TaxCheckResults_CheckedAt DEFAULT (SYSUTCDATETIME()),
+    CreatedAt           TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    CreatedBy           TEXT    NULL,
+    ModifiedAt          TEXT    NULL,
+    ModifiedBy          TEXT    NULL,
 
-    CreatedAt           DATETIME2(7) NOT NULL CONSTRAINT DF_TaxCheckResults_CreatedAt DEFAULT (SYSUTCDATETIME()),
-    CreatedBy           NVARCHAR(128) NULL,
-    ModifiedAt          DATETIME2(7) NULL,
-    ModifiedBy          NVARCHAR(128) NULL,
-
-    CONSTRAINT PK_TaxCheckResults PRIMARY KEY CLUSTERED (TaxCheckResultId),
     CONSTRAINT FK_TaxCheckResults_Receipt
-        FOREIGN KEY (ReceiptId) REFERENCES dbo.Receipts (ReceiptId),
+        FOREIGN KEY (ReceiptId) REFERENCES Receipts (ReceiptId)
+        ON UPDATE CASCADE ON DELETE RESTRICT,
     CONSTRAINT FK_TaxCheckResults_Batch
-        FOREIGN KEY (BatchId) REFERENCES dbo.Batches (BatchId),
+        FOREIGN KEY (BatchId) REFERENCES Batches (BatchId)
+        ON UPDATE CASCADE ON DELETE RESTRICT,
     CONSTRAINT FK_TaxCheckResults_Rule
-        FOREIGN KEY (RuleId) REFERENCES dbo.TaxRules (RuleId),
-    CONSTRAINT CK_TaxCheckResults_ResultStatus
-        CHECK (ResultStatus IN (0, 1, 2, 3))
+        FOREIGN KEY (RuleId) REFERENCES TaxRules (RuleId)
+        ON UPDATE CASCADE ON DELETE RESTRICT
 );
 
-CREATE NONCLUSTERED INDEX IX_TaxCheckResults_ReceiptId
-    ON dbo.TaxCheckResults (ReceiptId)
-    INCLUDE (BatchId, RuleId, ResultStatus, CheckedAt);
 
-CREATE NONCLUSTERED INDEX IX_TaxCheckResults_BatchId
-    ON dbo.TaxCheckResults (BatchId)
-    INCLUDE (ReceiptId, RuleId, ResultStatus, CheckedAt);
+CREATE INDEX IF NOT EXISTS IX_TaxCheckResults_ReceiptId
+    ON TaxCheckResults (ReceiptId);
 
-CREATE NONCLUSTERED INDEX IX_TaxCheckResults_RuleId
-    ON dbo.TaxCheckResults (RuleId, ResultStatus)
-    INCLUDE (ReceiptId, BatchId, CheckedAt);
+CREATE INDEX IF NOT EXISTS IX_TaxCheckResults_BatchId
+    ON TaxCheckResults (BatchId);
 
-CREATE NONCLUSTERED INDEX IX_TaxCheckResults_CheckedAt
-    ON dbo.TaxCheckResults (CheckedAt DESC);
+CREATE INDEX IF NOT EXISTS IX_TaxCheckResults_RuleId
+    ON TaxCheckResults (RuleId, ResultStatus);
+
+CREATE INDEX IF NOT EXISTS IX_TaxCheckResults_CheckedAt
+    ON TaxCheckResults (CheckedAt DESC);
+
+CREATE INDEX IF NOT EXISTS IX_TaxCheckResults_Receipt_Status_CheckedAt
+    ON TaxCheckResults (ReceiptId, ResultStatus, CheckedAt DESC);
