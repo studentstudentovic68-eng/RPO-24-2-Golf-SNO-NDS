@@ -1,4 +1,3 @@
--- ReceiptId ссылается на Receipts(Id) (в T-SQL было CharlieFinanceDb.dbo.Receipts)
 PRAGMA foreign_keys = ON;
 
 CREATE TABLE IF NOT EXISTS TaxCheckResults (
