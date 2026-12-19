@@ -1,4 +1,3 @@
--- Справочник правил НДС для стыковки с CharlieFinanceDb / Receipts
 PRAGMA foreign_keys = ON;
 
 CREATE TABLE IF NOT EXISTS TaxRules (
