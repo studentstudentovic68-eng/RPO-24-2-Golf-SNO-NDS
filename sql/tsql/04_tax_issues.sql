@@ -1,4 +1,3 @@
--- Связка TaxIssues с Receipts(Id), TaxCheckResults и ImportBatches
 PRAGMA foreign_keys = ON;
 
 CREATE TABLE IF NOT EXISTS TaxIssues (
