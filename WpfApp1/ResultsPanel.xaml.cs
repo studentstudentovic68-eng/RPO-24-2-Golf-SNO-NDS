@@ -1,13 +1,10 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Windows.Controls;
 
-namespace WpfApp1
+namespace charlie_bravo_bd.Results
 {
-    /// <summary>
-    /// Логика взаимодействия для ResultsPanel.xaml
-    /// </summary>
     public partial class ResultsPanel : UserControl
     {
         private readonly ObservableCollection<TaxIssue> _items = new ObservableCollection<TaxIssue>();
