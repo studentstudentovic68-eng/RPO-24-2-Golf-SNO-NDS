@@ -226,4 +226,3 @@ VALUES
             DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture);
     }
 }
-```[cite: 16]
