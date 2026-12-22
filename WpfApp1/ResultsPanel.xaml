@@ -1,0 +1,40 @@
+﻿<UserControl x:Class="WpfApp1.ResultsPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d"
+             d:DesignWidth="720"
+             d:DesignHeight="360"
+             MinWidth="400"
+             MinHeight="200">
+    <Grid Margin="8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,6">
+            <TextBlock x:Name="SummaryTextBlock"
+                       Text="Результаты проверки не загружены."
+                       VerticalAlignment="Center"
+                       FontWeight="SemiBold"/>
+        </StackPanel>
+
+        <DataGrid x:Name="IssuesDataGrid"
+                  Grid.Row="1"
+                  MinHeight="140"
+                  AutoGenerateColumns="False"
+                  IsReadOnly="True"
+                  CanUserAddRows="False"
+                  HorizontalScrollBarVisibility="Auto"
+                  GridLinesVisibility="Horizontal">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="Номер ФД" Binding="{Binding ReceiptNumber}" Width="140"/>
+                <DataGridTextColumn Header="Код" Binding="{Binding ErrorCode}" Width="190"/>
+                <DataGridTextColumn Header="Уровень" Binding="{Binding Severity}" Width="90"/>
+                <DataGridTextColumn Header="Описание" Binding="{Binding Message}" Width="*"/>
+            </DataGrid.Columns>
+        </DataGrid>
+    </Grid>
+</UserControl>
