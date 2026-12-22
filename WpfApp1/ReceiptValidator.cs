@@ -30,38 +30,38 @@ namespace charlie_bravo_bd.Results
     public class ReceiptValidator
     {
         private sealed record ValidationCheck(
-            Func<Receipt, string?, bool> IsViolated,
+            Func<Receipt, string?, decimal, bool> IsViolated,
             string ErrorCode,
             string Message,
             string Severity);
 
         private static readonly IReadOnlyList<ValidationCheck> Checks = new[]
         {
-            new ValidationCheck((r, _) => string.IsNullOrWhiteSpace(r.FiscalDocumentNumber),
+            new ValidationCheck((r, _, _) => string.IsNullOrWhiteSpace(r.FiscalDocumentNumber),
                 "EMPTY_RECEIPT_NUMBER", "Не указан номер фискального документа", "Error"),
-            new ValidationCheck((r, _) => string.IsNullOrWhiteSpace(r.CashierName),
+            new ValidationCheck((r, _, _) => string.IsNullOrWhiteSpace(r.CashierName),
                 "EMPTY_CASHIER", "Не указан кассир", "Warning"),
-            new ValidationCheck((r, _) => string.IsNullOrWhiteSpace(r.Inn),
+            new ValidationCheck((r, _, _) => string.IsNullOrWhiteSpace(r.Inn),
                 "EMPTY_INN", "Не указан ИНН", "Error"),
-            new ValidationCheck((r, _) => r.ReceiptDateTime == null,
+            new ValidationCheck((r, _, _) => r.ReceiptDateTime == null,
                 "INVALID_DATE", "Не указана дата чека", "Error"),
-            new ValidationCheck((r, _) => r.ReceiptDateTime.HasValue && r.ReceiptDateTime.Value > DateTime.Now.AddMinutes(5),
+            new ValidationCheck((r, _, _) => r.ReceiptDateTime.HasValue && r.ReceiptDateTime.Value > DateTime.Now.AddMinutes(5),
                 "INVALID_DATE", "Дата чека в будущем", "Error"),
-            new ValidationCheck((r, _) => r.ReceiptDateTime.HasValue && r.ReceiptDateTime.Value < new DateTime(2000, 1, 1),
+            new ValidationCheck((r, _, _) => r.ReceiptDateTime.HasValue && r.ReceiptDateTime.Value < new DateTime(2000, 1, 1),
                 "INVALID_DATE", "Дата чека слишком ранняя", "Warning"),
-            new ValidationCheck((r, _) => r.TotalAmount == null,
+            new ValidationCheck((r, _, _) => r.TotalAmount == null,
                 "INVALID_AMOUNT", "Не указана итоговая сумма", "Error"),
-            new ValidationCheck((r, _) => r.TotalAmount.HasValue && r.TotalAmount.Value <= 0,
+            new ValidationCheck((r, _, _) => r.TotalAmount.HasValue && r.TotalAmount.Value <= 0,
                 "INVALID_AMOUNT", "Итоговая сумма должна быть больше нуля", "Error"),
-            new ValidationCheck((r, _) => r.VatAmount == null,
+            new ValidationCheck((r, _, _) => r.VatAmount == null,
                 "INVALID_AMOUNT", "Не указана сумма НДС", "Warning"),
-            new ValidationCheck((r, _) => r.VatAmount.HasValue && r.VatAmount.Value < 0,
+            new ValidationCheck((r, _, _) => r.VatAmount.HasValue && r.VatAmount.Value < 0,
                 "INVALID_AMOUNT", "Сумма НДС не может быть отрицательной", "Error"),
-            new ValidationCheck((r, _) => r.TotalAmount.HasValue && r.VatAmount.HasValue && r.VatAmount.Value > r.TotalAmount.Value,
+            new ValidationCheck((r, _, tol) => r.TotalAmount.HasValue && r.VatAmount.HasValue && r.VatAmount.Value > r.TotalAmount.Value + tol,
                 "VAT_EXCEEDS_TOTAL", "НДС больше итоговой суммы", "Error"),
-            new ValidationCheck((r, _) => string.IsNullOrWhiteSpace(r.AppliedSno),
+            new ValidationCheck((r, expected, _) => string.IsNullOrWhiteSpace(r.AppliedSno) && string.IsNullOrWhiteSpace(expected),
                 "EMPTY_TAX_SYSTEM", "Не указана система налогообложения (СНО)", "Error"),
-            new ValidationCheck((r, _) => !string.IsNullOrWhiteSpace(r.Inn) && !IsValidInn(r.Inn),
+            new ValidationCheck((r, _, _) => !string.IsNullOrWhiteSpace(r.Inn) && !IsValidInn(r.Inn),
                 "INVALID_INN", "ИНН должен состоять из 10 или 12 цифр", "Error")
         };
 
@@ -83,28 +83,26 @@ namespace charlie_bravo_bd.Results
             ["TAX_LIMIT_EXCEEDED"] = 6
         };
 
-        private readonly string _connectionString;
+        private readonly string? _connectionString;
         private readonly TaxRuleChecker _ruleChecker;
 
-        public ReceiptValidator(string dbPath, TaxRuleChecker? ruleChecker = null)
+        public ReceiptValidator(string? dbPath, TaxRuleChecker? ruleChecker = null)
         {
-            if (string.IsNullOrWhiteSpace(dbPath))
-                throw new ArgumentException("Путь к БД не задан", nameof(dbPath));
-
-            _connectionString = $"Data Source={dbPath}";
+            _connectionString = string.IsNullOrWhiteSpace(dbPath) ? null : $"Data Source={dbPath}";
             _ruleChecker = ruleChecker ?? new TaxRuleChecker();
         }
 
-        public ValidationSummary Validate(Receipt receipt, string? expectedTaxSystem = null)
+        public ValidationSummary Validate(Receipt receipt, string? expectedTaxSystem = null, decimal vatTolerance = 0m)
         {
             if (receipt == null) throw new ArgumentNullException(nameof(receipt));
 
             var summary = new ValidationSummary();
             string docNumber = receipt.FiscalDocumentNumber ?? string.Empty;
+            decimal tol = Math.Max(0m, vatTolerance);
 
             foreach (var check in Checks)
             {
-                if (check.IsViolated(receipt, expectedTaxSystem))
+                if (check.IsViolated(receipt, expectedTaxSystem, tol))
                 {
                     summary.Issues.Add(new TaxIssue
                     {
@@ -142,6 +140,8 @@ namespace charlie_bravo_bd.Results
         {
             if (receipt == null) throw new ArgumentNullException(nameof(receipt));
             if (summary == null) throw new ArgumentNullException(nameof(summary));
+            if (string.IsNullOrWhiteSpace(_connectionString))
+                throw new InvalidOperationException("Путь к БД не задан.");
 
             using var conn = new SqliteConnection(_connectionString);
             conn.Open();
@@ -209,9 +209,9 @@ VALUES
             return checkResultId;
         }
 
-        public ValidationSummary ValidateAndSave(Receipt receipt, string? expectedTaxSystem = null, bool enforceForeignKeys = false)
+        public ValidationSummary ValidateAndSave(Receipt receipt, string? expectedTaxSystem = null, bool enforceForeignKeys = false, decimal vatTolerance = 0m)
         {
-            var summary = Validate(receipt, expectedTaxSystem);
+            var summary = Validate(receipt, expectedTaxSystem, vatTolerance);
             SaveResult(receipt, summary, enforceForeignKeys);
             return summary;
         }
