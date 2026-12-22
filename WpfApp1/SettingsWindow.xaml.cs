@@ -7,10 +7,9 @@ using System.Windows;
 
 namespace WpfApp1
 {
-    /// <summary>Параметры проверки, которые передаются в классы проверки.</summary>
     public class CheckParameters
     {
-        public string TaxSystem { get; set; } = string.Empty; // код СНО как в TaxRules.tax_system
+        public string TaxSystem { get; set; } = string.Empty;
         public decimal? MinAmount { get; set; }
         public decimal? MaxAmount { get; set; }
         public decimal VatTolerance { get; set; }
@@ -45,10 +44,7 @@ namespace WpfApp1
                 ["NPD"] = "Без НДС"
             };
 
-        /// <summary>Последние применённые параметры (для повторной проверки).</summary>
         public CheckParameters? Parameters { get; private set; }
-
-        /// <summary>Событие для передачи результатов проверки в таблицу (Даниил).</summary>
         public event Action<CheckParameters, List<ValidationSummary>>? CheckCompleted;
 
         public SettingsWindow()
@@ -67,7 +63,6 @@ namespace WpfApp1
             _receipts = receipts ?? Array.Empty<Receipt>();
             _enforceForeignKeys = enforceForeignKeys;
 
-            // Коды совпадают с CHECK в таблице TaxRules.
             SnoComboBox.ItemsSource = new List<SnoItem>
             {
                 new SnoItem { Code = "OSN",    Name = "ОСН" },
@@ -93,7 +88,6 @@ namespace WpfApp1
 
         private void RepeatButton_Click(object sender, RoutedEventArgs e)
         {
-            // Повтор — с текущими значениями формы (их можно поправить перед повтором).
             var p = CollectParameters();
             if (p == null) return;
 
@@ -144,7 +138,7 @@ namespace WpfApp1
                 if (!hasDb && File.Exists(effectiveDbPath))
                 {
                     try { File.Delete(effectiveDbPath); }
-                    catch { /* временный файл не критичен */ }
+                    catch { }
                 }
             }
 
@@ -265,24 +259,19 @@ namespace WpfApp1
             }
         }
 
-        /// <summary>Читает и проверяет форму. При ошибке показывает сообщение и возвращает null.</summary>
         private CheckParameters? CollectParameters()
         {
             if (SnoComboBox.SelectedValue == null)
                 return Fail("Выберите систему налогообложения.");
 
-            decimal? min, max;
-            decimal tol;
-
-            if (!TryParseMoney(MinAmountTextBox.Text, out min))
+            if (!TryParseMoney(MinAmountTextBox.Text, out var min))
                 return Fail("Минимальная сумма: введите число.");
-            if (!TryParseMoney(MaxAmountTextBox.Text, out max))
+            if (!TryParseMoney(MaxAmountTextBox.Text, out var max))
                 return Fail("Максимальная сумма: введите число.");
-
-            decimal? tolNullable;
-            if (!TryParseMoney(VatToleranceTextBox.Text, out tolNullable))
+            if (!TryParseMoney(VatToleranceTextBox.Text, out var tolNullable))
                 return Fail("Допуск по НДС: введите число.");
-            tol = tolNullable ?? 0m;
+
+            decimal tol = tolNullable ?? 0m;
 
             if ((min.HasValue && min < 0) || (max.HasValue && max < 0) || tol < 0)
                 return Fail("Значения лимитов не могут быть отрицательными.");
@@ -321,7 +310,6 @@ namespace WpfApp1
             return null;
         }
 
-        /// <summary>Пустая строка = null (лимит не задан). Принимает и запятую, и точку.</summary>
         private static bool TryParseMoney(string text, out decimal? value)
         {
             value = null;
