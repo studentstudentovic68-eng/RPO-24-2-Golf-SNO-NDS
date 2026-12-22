@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Linq;
 using Microsoft.Data.Sqlite;
 
-namespace WpfApp1
+namespace charlie_bravo_bd.Results
 {
     public class Receipt
     {
@@ -226,3 +226,4 @@ VALUES
             DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture);
     }
 }
+```[cite: 16]
