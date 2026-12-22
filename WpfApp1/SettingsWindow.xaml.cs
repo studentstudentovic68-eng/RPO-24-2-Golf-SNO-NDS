@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
 using System.Text.RegularExpressions;
 using System.Windows;
+using Microsoft.Data.Sqlite;
 using CoreReceipt = CheckControl.Core.Models.Receipt;
 
 namespace charlie_bravo_bd.Results
@@ -41,7 +41,7 @@ namespace charlie_bravo_bd.Results
                 ["USN_DR"] = "УСН",
                 ["AUSN"] = "УСН",
                 ["PSN"] = "ПСН",
-                ["ESHN"] = "ОСНО",
+                ["ESHN"] = "ЕСХН",
                 ["NPD"] = "Без НДС"
             };
 
@@ -77,13 +77,24 @@ namespace charlie_bravo_bd.Results
             SnoComboBox.SelectedIndex = 0;
         }
 
-        public static Receipt FromCoreReceipt(CoreReceipt receipt) => new Receipt
+        public static Receipt FromCoreReceipt(
+            CoreReceipt receipt,
+            long receiptId = 0,
+            long batchId = 0,
+            string vatRate = "",
+            string cashierName = "",
+            string inn = "") => new Receipt
         {
-            FiscalDocumentNumber = receipt.FiscalDocumentNumber,
+            ReceiptId = receiptId,
+            BatchId = batchId,
+            FiscalDocumentNumber = receipt.FiscalDocumentNumber ?? string.Empty,
             ReceiptDateTime = receipt.SettlementDate,
             TotalAmount = receipt.TotalSum,
             VatAmount = receipt.VatSum,
-            AppliedSno = receipt.TaxationSystem
+            AppliedSno = receipt.TaxationSystem ?? string.Empty,
+            VatRate = vatRate,
+            CashierName = cashierName,
+            Inn = inn
         };
 
         private void RunButton_Click(object sender, RoutedEventArgs e)
@@ -132,37 +143,41 @@ namespace charlie_bravo_bd.Results
             }
 
             bool hasDb = !string.IsNullOrWhiteSpace(_dbPath);
-            string effectiveDbPath = hasDb ? _dbPath : Path.GetTempFileName();
-            var validator = new ReceiptValidator(effectiveDbPath);
+            var validator = new ReceiptValidator(hasDb ? _dbPath : null);
 
             int totalIssues = 0;
+            int savedCount = 0;
+            string? dbError = null;
 
-            try
+            foreach (var receipt in _receipts)
             {
-                foreach (var receipt in _receipts)
-                {
-                    var summary = validator.Validate(receipt, expectedRuleSno);
-                    ApplyExtraSettings(receipt, summary, p, fdRegex);
+                var summary = validator.Validate(receipt, expectedRuleSno, p.VatTolerance);
+                ApplyExtraSettings(receipt, summary, p, fdRegex);
 
-                    if (hasDb)
+                if (hasDb && dbError == null)
+                {
+                    try
                     {
                         validator.SaveResult(receipt, summary, _enforceForeignKeys);
+                        savedCount++;
                     }
+                    catch (SqliteException ex)
+                    {
+                        dbError = ex.Message;
+                    }
+                }
 
-                    totalIssues += summary.Issues.Count;
-                    summaries.Add(summary);
-                }
-            }
-            finally
-            {
-                if (!hasDb && File.Exists(effectiveDbPath))
-                {
-                    try { File.Delete(effectiveDbPath); }
-                    catch { }
-                }
+                totalIssues += summary.Issues.Count;
+                summaries.Add(summary);
             }
 
             CheckCompleted?.Invoke(p, summaries);
+
+            string dbStatus = !hasDb
+                ? "БД: не указана (сохранение пропущено)"
+                : dbError == null
+                    ? $"БД: сохранено {savedCount}/{_receipts.Count}"
+                    : $"БД: ошибка сохранения ({dbError})";
 
             StatusTextBlock.Text =
                 $"{title}.\n" +
@@ -170,7 +185,8 @@ namespace charlie_bravo_bd.Results
                 $"Чеков проверено: {_receipts.Count}, замечаний: {totalIssues}\n" +
                 $"Сумма: {(p.MinAmount?.ToString(CultureInfo.InvariantCulture) ?? "—")} … {(p.MaxAmount?.ToString(CultureInfo.InvariantCulture) ?? "—")}\n" +
                 $"Допуск НДС: {p.VatTolerance.ToString(CultureInfo.InvariantCulture)}\n" +
-                $"Период: {(p.DateFrom?.ToString("dd.MM.yyyy") ?? "—")} … {(p.DateTo?.ToString("dd.MM.yyyy") ?? "—")}";
+                $"Период: {(p.DateFrom?.ToString("dd.MM.yyyy") ?? "—")} … {(p.DateTo?.ToString("dd.MM.yyyy") ?? "—")}\n" +
+                dbStatus;
         }
 
         private static void ApplyExtraSettings(
@@ -260,7 +276,7 @@ namespace charlie_bravo_bd.Results
                     i.ErrorCode == "EMPTY_TAX_SYSTEM");
             }
 
-            if (summary.Issues.Count == 0)
+            if (summary.IsValid)
             {
                 summary.ResultStatus = 1;
             }
