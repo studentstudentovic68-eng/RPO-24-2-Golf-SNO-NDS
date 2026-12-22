@@ -1,6 +1,7 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using Microsoft.Data.Sqlite;
 
 namespace WpfApp1
@@ -28,223 +29,200 @@ namespace WpfApp1
 
     public class ReceiptValidator
     {
+        private sealed record ValidationCheck(
+            Func<Receipt, string?, bool> IsViolated,
+            string ErrorCode,
+            string Message,
+            string Severity);
+
+        private static readonly IReadOnlyList<ValidationCheck> Checks = new[]
+        {
+            new ValidationCheck((r, _) => string.IsNullOrWhiteSpace(r.FiscalDocumentNumber),
+                "EMPTY_RECEIPT_NUMBER", "Не указан номер фискального документа", "Error"),
+            new ValidationCheck((r, _) => string.IsNullOrWhiteSpace(r.CashierName),
+                "EMPTY_CASHIER", "Не указан кассир", "Warning"),
+            new ValidationCheck((r, _) => string.IsNullOrWhiteSpace(r.Inn),
+                "EMPTY_INN", "Не указан ИНН", "Error"),
+            new ValidationCheck((r, _) => r.ReceiptDateTime == null,
+                "INVALID_DATE", "Не указана дата чека", "Error"),
+            new ValidationCheck((r, _) => r.ReceiptDateTime.HasValue && r.ReceiptDateTime.Value > DateTime.Now.AddMinutes(5),
+                "INVALID_DATE", "Дата чека в будущем", "Error"),
+            new ValidationCheck((r, _) => r.ReceiptDateTime.HasValue && r.ReceiptDateTime.Value < new DateTime(2000, 1, 1),
+                "INVALID_DATE", "Дата чека слишком ранняя", "Warning"),
+            new ValidationCheck((r, _) => r.TotalAmount == null,
+                "INVALID_AMOUNT", "Не указана итоговая сумма", "Error"),
+            new ValidationCheck((r, _) => r.TotalAmount.HasValue && r.TotalAmount.Value <= 0,
+                "INVALID_AMOUNT", "Итоговая сумма должна быть больше нуля", "Error"),
+            new ValidationCheck((r, _) => r.VatAmount == null,
+                "INVALID_AMOUNT", "Не указана сумма НДС", "Warning"),
+            new ValidationCheck((r, _) => r.VatAmount.HasValue && r.VatAmount.Value < 0,
+                "INVALID_AMOUNT", "Сумма НДС не может быть отрицательной", "Error"),
+            new ValidationCheck((r, _) => r.TotalAmount.HasValue && r.VatAmount.HasValue && r.VatAmount.Value > r.TotalAmount.Value,
+                "VAT_EXCEEDS_TOTAL", "НДС больше итоговой суммы", "Error"),
+            new ValidationCheck((r, _) => string.IsNullOrWhiteSpace(r.AppliedSno),
+                "EMPTY_TAX_SYSTEM", "Не указана система налогообложения (СНО)", "Error"),
+            new ValidationCheck((r, _) => !string.IsNullOrWhiteSpace(r.Inn) && !IsValidInn(r.Inn),
+                "INVALID_INN", "ИНН должен состоять из 10 или 12 цифр", "Error")
+        };
+
+        private static readonly IReadOnlyDictionary<string, int> ErrorCodeToRuleId = new Dictionary<string, int>
+        {
+            ["EMPTY_RECEIPT_NUMBER"] = 1,
+            ["EMPTY_CASHIER"] = 1,
+            ["EMPTY_INN"] = 1,
+            ["EMPTY_TAX_SYSTEM"] = 1,
+            ["INVALID_DATE"] = 2,
+            ["INVALID_AMOUNT"] = 3,
+            ["VAT_EXCEEDS_TOTAL"] = 4,
+            ["INVALID_INN"] = 5,
+            ["TAX_SNO_EMPTY"] = 6,
+            ["TAX_SNO_MISMATCH"] = 6,
+            ["TAX_SNO_UNKNOWN"] = 6,
+            ["TAX_VAT_EMPTY"] = 6,
+            ["TAX_VAT_INVALID"] = 6,
+            ["TAX_LIMIT_EXCEEDED"] = 6
+        };
+
         private readonly string _connectionString;
+        private readonly TaxRuleChecker _ruleChecker;
 
-        private const int RuleEmptyField = 1;
-        private const int RuleInvalidDate = 2;
-        private const int RuleInvalidAmount = 3;
-        private const int RuleVatExceedsTotal = 4;
-        private const int RuleInvalidInn = 5;
-
-        public ReceiptValidator(string dbPath)
+        public ReceiptValidator(string dbPath, TaxRuleChecker? ruleChecker = null)
         {
             if (string.IsNullOrWhiteSpace(dbPath))
                 throw new ArgumentException("Путь к БД не задан", nameof(dbPath));
 
             _connectionString = $"Data Source={dbPath}";
+            _ruleChecker = ruleChecker ?? new TaxRuleChecker();
         }
 
-        public ValidationSummary Validate(Receipt receipt)
+        public ValidationSummary Validate(Receipt receipt, string? expectedTaxSystem = null)
         {
             if (receipt == null) throw new ArgumentNullException(nameof(receipt));
 
-            var result = new ValidationSummary();
+            var summary = new ValidationSummary();
+            string docNumber = receipt.FiscalDocumentNumber ?? string.Empty;
 
-            if (string.IsNullOrWhiteSpace(receipt.FiscalDocumentNumber))
-                result.Issues.Add(NewIssue(receipt, "EMPTY_RECEIPT_NUMBER",
-                    "Не указан номер фискального документа", "Error"));
-
-            if (string.IsNullOrWhiteSpace(receipt.CashierName))
-                result.Issues.Add(NewIssue(receipt, "EMPTY_CASHIER",
-                    "Не указан кассир", "Warning"));
-
-            if (string.IsNullOrWhiteSpace(receipt.Inn))
-                result.Issues.Add(NewIssue(receipt, "EMPTY_INN",
-                    "Не указан ИНН", "Error"));
-
-            if (receipt.ReceiptDateTime == null)
+            foreach (var check in Checks)
             {
-                result.Issues.Add(NewIssue(receipt, "INVALID_DATE",
-                    "Не указана дата чека", "Error"));
-            }
-            else if (receipt.ReceiptDateTime.Value > DateTime.Now.AddMinutes(5))
-            {
-                result.Issues.Add(NewIssue(receipt, "INVALID_DATE",
-                    "Дата чека в будущем", "Error"));
-            }
-            else if (receipt.ReceiptDateTime.Value < new DateTime(2000, 1, 1))
-            {
-                result.Issues.Add(NewIssue(receipt, "INVALID_DATE",
-                    "Дата чека слишком ранняя", "Warning"));
-            }
-
-            if (receipt.TotalAmount == null)
-            {
-                result.Issues.Add(NewIssue(receipt, "INVALID_AMOUNT",
-                    "Не указана итоговая сумма", "Error"));
-            }
-            else if (receipt.TotalAmount.Value <= 0)
-            {
-                result.Issues.Add(NewIssue(receipt, "INVALID_AMOUNT",
-                    "Итоговая сумма должна быть больше нуля", "Error"));
-            }
-
-            if (receipt.VatAmount == null)
-            {
-                result.Issues.Add(NewIssue(receipt, "INVALID_AMOUNT",
-                    "Не указана сумма НДС", "Warning"));
-            }
-            else if (receipt.VatAmount.Value < 0)
-            {
-                result.Issues.Add(NewIssue(receipt, "INVALID_AMOUNT",
-                    "Сумма НДС не может быть отрицательной", "Error"));
-            }
-
-            if (receipt.TotalAmount.HasValue && receipt.VatAmount.HasValue
-                && receipt.VatAmount.Value > receipt.TotalAmount.Value)
-            {
-                result.Issues.Add(NewIssue(receipt, "VAT_EXCEEDS_TOTAL",
-                    "НДС больше итоговой суммы", "Error"));
-            }
-
-            if (string.IsNullOrWhiteSpace(receipt.AppliedSno))
-                result.Issues.Add(NewIssue(receipt, "EMPTY_TAX_SYSTEM",
-                    "Не указана система налогообложения (СНО)", "Error"));
-
-            if (!string.IsNullOrWhiteSpace(receipt.Inn))
-            {
-                var inn = receipt.Inn.Trim();
-                bool digitsOnly = true;
-                foreach (char c in inn)
-                    if (c < '0' || c > '9') { digitsOnly = false; break; }
-
-                if (!digitsOnly || (inn.Length != 10 && inn.Length != 12))
+                if (check.IsViolated(receipt, expectedTaxSystem))
                 {
-                    result.Issues.Add(NewIssue(receipt, "INVALID_INN",
-                        "ИНН должен состоять из 10 или 12 цифр", "Error"));
+                    summary.Issues.Add(new TaxIssue
+                    {
+                        ReceiptNumber = docNumber,
+                        ErrorCode = check.ErrorCode,
+                        Message = check.Message,
+                        Severity = check.Severity
+                    });
                 }
             }
 
-            if (result.Issues.Count == 0)
+            var ruleIssues = _ruleChecker.CheckReceipt(new ReceiptData
             {
-                result.ResultStatus = 1;
-            }
-            else
+                ReceiptNumber = docNumber,
+                TaxSystem = receipt.AppliedSno ?? string.Empty,
+                VatRate = receipt.VatRate ?? string.Empty,
+                TotalAmount = receipt.TotalAmount ?? 0m
+            }, expectedTaxSystem);
+
+            foreach (var issue in ruleIssues)
             {
-                bool hasError = false;
-                foreach (var i in result.Issues)
-                    if (i.Severity == "Error") { hasError = true; break; }
-
-                result.ResultStatus = hasError ? 2 : 3;
+                if (issue.ErrorCode == "TAX_SNO_EMPTY" && string.IsNullOrWhiteSpace(receipt.AppliedSno))
+                    continue;
+                summary.Issues.Add(issue);
             }
 
-            return result;
+            summary.ResultStatus = summary.Issues.Count == 0
+                ? 1
+                : summary.Issues.Any(i => i.Severity == "Error") ? 2 : 3;
+
+            return summary;
         }
 
-        public long SaveResult(Receipt receipt, ValidationSummary summary)
+        public long SaveResult(Receipt receipt, ValidationSummary summary, bool enforceForeignKeys = false)
         {
             if (receipt == null) throw new ArgumentNullException(nameof(receipt));
             if (summary == null) throw new ArgumentNullException(nameof(summary));
 
-            using (var conn = new SqliteConnection(_connectionString))
+            using var conn = new SqliteConnection(_connectionString);
+            conn.Open();
+
+            if (enforceForeignKeys)
             {
-                conn.Open();
-                using (var tx = conn.BeginTransaction())
-                {
-                    long checkResultId;
-                    using (var cmd = conn.CreateCommand())
-                    {
-                        cmd.Transaction = tx;
-                        cmd.CommandText = @"
+                using var pragma = conn.CreateCommand();
+                pragma.CommandText = "PRAGMA foreign_keys = ON;";
+                pragma.ExecuteNonQuery();
+            }
+
+            using var tx = conn.BeginTransaction();
+            long checkResultId;
+
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.Transaction = tx;
+                cmd.CommandText = @"
 INSERT INTO TaxCheckResults
     (ReceiptId, BatchId, RuleId, ResultStatus, CheckedAt, CreatedAt)
 VALUES
     (@ReceiptId, @BatchId, @RuleId, @ResultStatus, @CheckedAt, @CreatedAt);
 SELECT last_insert_rowid();";
 
-                        cmd.Parameters.AddWithValue("@ReceiptId", receipt.ReceiptId);
-                        cmd.Parameters.AddWithValue("@BatchId", receipt.BatchId);
-                        cmd.Parameters.AddWithValue("@RuleId",
-                            summary.Issues.Count > 0 ? MapErrorCodeToRuleId(summary.Issues[0].ErrorCode) : 0);
-                        cmd.Parameters.AddWithValue("@ResultStatus", summary.ResultStatus);
-                        cmd.Parameters.AddWithValue("@CheckedAt", UtcNowIso());
-                        cmd.Parameters.AddWithValue("@CreatedAt", UtcNowIso());
+                int? ruleId = summary.Issues.Count > 0 && ErrorCodeToRuleId.TryGetValue(summary.Issues[0].ErrorCode, out var mapped)
+                    ? mapped
+                    : null;
 
-                        checkResultId = (long)cmd.ExecuteScalar();
-                    }
+                cmd.Parameters.AddWithValue("@ReceiptId", receipt.ReceiptId);
+                cmd.Parameters.AddWithValue("@BatchId", receipt.BatchId);
+                cmd.Parameters.AddWithValue("@RuleId", ruleId.HasValue ? ruleId.Value : DBNull.Value);
+                cmd.Parameters.AddWithValue("@ResultStatus", summary.ResultStatus);
+                cmd.Parameters.AddWithValue("@CheckedAt", UtcNowIso());
+                cmd.Parameters.AddWithValue("@CreatedAt", UtcNowIso());
 
-                    if (summary.Issues.Count > 0)
-                    {
-                        using (var cmd = conn.CreateCommand())
-                        {
-                            cmd.Transaction = tx;
-                            cmd.CommandText = @"
+                checkResultId = Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture);
+            }
+
+            if (summary.Issues.Count > 0)
+            {
+                using var cmd = conn.CreateCommand();
+                cmd.Transaction = tx;
+                cmd.CommandText = @"
 INSERT INTO TaxIssues
     (CheckResultId, ReceiptId, BatchId, IssueType)
 VALUES
     (@CheckId, @ReceiptId, @BatchId, @IssueType);";
 
-                            var pCheckId = cmd.Parameters.Add("@CheckId", SqliteType.Integer);
-                            var pReceiptId = cmd.Parameters.Add("@ReceiptId", SqliteType.Integer);
-                            var pBatchId = cmd.Parameters.Add("@BatchId", SqliteType.Integer);
-                            var pIssueType = cmd.Parameters.Add("@IssueType", SqliteType.Text);
+                var pCheckId = cmd.Parameters.Add("@CheckId", SqliteType.Integer);
+                var pReceiptId = cmd.Parameters.Add("@ReceiptId", SqliteType.Integer);
+                var pBatchId = cmd.Parameters.Add("@BatchId", SqliteType.Integer);
+                var pIssueType = cmd.Parameters.Add("@IssueType", SqliteType.Text);
 
-                            foreach (var issue in summary.Issues)
-                            {
-                                pCheckId.Value = checkResultId;
-                                pReceiptId.Value = receipt.ReceiptId;
-                                pBatchId.Value = receipt.BatchId;
-                                pIssueType.Value = issue.ErrorCode;
-
-                                cmd.ExecuteNonQuery();
-                            }
-                        }
-                    }
-
-                    tx.Commit();
-                    return checkResultId;
+                foreach (var issue in summary.Issues)
+                {
+                    pCheckId.Value = checkResultId;
+                    pReceiptId.Value = receipt.ReceiptId;
+                    pBatchId.Value = receipt.BatchId;
+                    pIssueType.Value = issue.ErrorCode;
+                    cmd.ExecuteNonQuery();
                 }
             }
+
+            tx.Commit();
+            return checkResultId;
         }
 
-        public ValidationSummary ValidateAndSave(Receipt receipt)
+        public ValidationSummary ValidateAndSave(Receipt receipt, string? expectedTaxSystem = null, bool enforceForeignKeys = false)
         {
-            var summary = Validate(receipt);
-            SaveResult(receipt, summary);
+            var summary = Validate(receipt, expectedTaxSystem);
+            SaveResult(receipt, summary, enforceForeignKeys);
             return summary;
         }
 
-        private static TaxIssue NewIssue(Receipt receipt, string errorCode, string message, string severity)
+        private static bool IsValidInn(string inn)
         {
-            return new TaxIssue
-            {
-                ReceiptNumber = receipt.FiscalDocumentNumber ?? string.Empty,
-                ErrorCode = errorCode,
-                Message = message,
-                Severity = severity
-            };
+            var trimmed = inn.Trim();
+            return (trimmed.Length == 10 || trimmed.Length == 12) && trimmed.All(char.IsDigit);
         }
 
-        private static int MapErrorCodeToRuleId(string errorCode)
-        {
-            switch (errorCode)
-            {
-                case "EMPTY_RECEIPT_NUMBER":
-                case "EMPTY_CASHIER":
-                case "EMPTY_INN":
-                case "EMPTY_TAX_SYSTEM": return RuleEmptyField;
-                case "INVALID_DATE": return RuleInvalidDate;
-                case "INVALID_AMOUNT": return RuleInvalidAmount;
-                case "VAT_EXCEEDS_TOTAL": return RuleVatExceedsTotal;
-                case "INVALID_INN": return RuleInvalidInn;
-                default: return 0;
-            }
-        }
-
-        private static string UtcNowIso()
-        {
-            return DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ",
-                CultureInfo.InvariantCulture);
-        }
+        private static string UtcNowIso() =>
+            DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture);
     }
 }
