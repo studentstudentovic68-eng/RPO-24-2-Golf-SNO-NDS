@@ -54,6 +54,16 @@ namespace charlie_bravo_bd.Results
                 {
                     TaxSystem = "ПСН",
                     AllowedVatRates = new List<string> { "Без НДС" }
+                },
+                new TaxRule
+                {
+                    TaxSystem = "ЕСХН",
+                    AllowedVatRates = new List<string> { "Без НДС", "20%", "10%", "0%" }
+                },
+                new TaxRule
+                {
+                    TaxSystem = "Без НДС",
+                    AllowedVatRates = new List<string> { "Без НДС" }
                 }
             };
         }
