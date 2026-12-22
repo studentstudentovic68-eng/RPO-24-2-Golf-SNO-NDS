@@ -1,8 +1,8 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace WpfApp1
+namespace charlie_bravo_bd.Results
 {
     public class ReceiptData
     {
