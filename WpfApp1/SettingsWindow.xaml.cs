@@ -4,9 +4,24 @@ using System.Globalization;
 using System.IO;
 using System.Text.RegularExpressions;
 using System.Windows;
+using CoreReceipt = CheckControl.Core.Models.Receipt;
 
-namespace WpfApp1
+namespace charlie_bravo_bd.Results
 {
+    public class CheckReceipt
+    {
+        public string? FiscalDocumentNumber { get; set; }
+        public decimal? TotalAmount { get; set; }
+        public DateTime? ReceiptDateTime { get; set; }
+
+        public static CheckReceipt FromCore(CoreReceipt receipt) => new CheckReceipt
+        {
+            FiscalDocumentNumber = receipt.FiscalDocumentNumber,
+            TotalAmount = receipt.TotalSum,
+            ReceiptDateTime = receipt.SettlementDate
+        };
+    }
+
     public class CheckParameters
     {
         public string TaxSystem { get; set; } = string.Empty;
@@ -29,7 +44,7 @@ namespace WpfApp1
     public partial class SettingsWindow : Window
     {
         private readonly string _dbPath;
-        private readonly IReadOnlyList<Receipt> _receipts;
+        private readonly IReadOnlyList<CheckReceipt> _receipts;
         private readonly bool _enforceForeignKeys;
 
         private static readonly IReadOnlyDictionary<string, string> SnoCodeToRuleName =
@@ -48,19 +63,19 @@ namespace WpfApp1
         public event Action<CheckParameters, List<ValidationSummary>>? CheckCompleted;
 
         public SettingsWindow()
-            : this(string.Empty, Array.Empty<Receipt>(), enforceForeignKeys: false)
+            : this(string.Empty, Array.Empty<CheckReceipt>(), enforceForeignKeys: false)
         {
         }
 
         public SettingsWindow(
             string dbPath,
-            IReadOnlyList<Receipt> receipts,
+            IReadOnlyList<CheckReceipt> receipts,
             bool enforceForeignKeys = false)
         {
             InitializeComponent();
 
             _dbPath = dbPath;
-            _receipts = receipts ?? Array.Empty<Receipt>();
+            _receipts = receipts ?? Array.Empty<CheckReceipt>();
             _enforceForeignKeys = enforceForeignKeys;
 
             SnoComboBox.ItemsSource = new List<SnoItem>
@@ -154,7 +169,7 @@ namespace WpfApp1
         }
 
         private static void ApplyExtraSettings(
-            Receipt receipt,
+            CheckReceipt receipt,
             ValidationSummary summary,
             CheckParameters p,
             Regex? fdRegex)
