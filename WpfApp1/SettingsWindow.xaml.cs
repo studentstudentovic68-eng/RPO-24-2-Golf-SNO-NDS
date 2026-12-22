@@ -8,20 +8,6 @@ using CoreReceipt = CheckControl.Core.Models.Receipt;
 
 namespace charlie_bravo_bd.Results
 {
-    public class CheckReceipt
-    {
-        public string? FiscalDocumentNumber { get; set; }
-        public decimal? TotalAmount { get; set; }
-        public DateTime? ReceiptDateTime { get; set; }
-
-        public static CheckReceipt FromCore(CoreReceipt receipt) => new CheckReceipt
-        {
-            FiscalDocumentNumber = receipt.FiscalDocumentNumber,
-            TotalAmount = receipt.TotalSum,
-            ReceiptDateTime = receipt.SettlementDate
-        };
-    }
-
     public class CheckParameters
     {
         public string TaxSystem { get; set; } = string.Empty;
@@ -44,7 +30,7 @@ namespace charlie_bravo_bd.Results
     public partial class SettingsWindow : Window
     {
         private readonly string _dbPath;
-        private readonly IReadOnlyList<CheckReceipt> _receipts;
+        private readonly IReadOnlyList<Receipt> _receipts;
         private readonly bool _enforceForeignKeys;
 
         private static readonly IReadOnlyDictionary<string, string> SnoCodeToRuleName =
@@ -63,19 +49,19 @@ namespace charlie_bravo_bd.Results
         public event Action<CheckParameters, List<ValidationSummary>>? CheckCompleted;
 
         public SettingsWindow()
-            : this(string.Empty, Array.Empty<CheckReceipt>(), enforceForeignKeys: false)
+            : this(string.Empty, Array.Empty<Receipt>(), enforceForeignKeys: false)
         {
         }
 
         public SettingsWindow(
             string dbPath,
-            IReadOnlyList<CheckReceipt> receipts,
+            IReadOnlyList<Receipt> receipts,
             bool enforceForeignKeys = false)
         {
             InitializeComponent();
 
             _dbPath = dbPath;
-            _receipts = receipts ?? Array.Empty<CheckReceipt>();
+            _receipts = receipts ?? Array.Empty<Receipt>();
             _enforceForeignKeys = enforceForeignKeys;
 
             SnoComboBox.ItemsSource = new List<SnoItem>
@@ -90,6 +76,15 @@ namespace charlie_bravo_bd.Results
             };
             SnoComboBox.SelectedIndex = 0;
         }
+
+        public static Receipt FromCoreReceipt(CoreReceipt receipt) => new Receipt
+        {
+            FiscalDocumentNumber = receipt.FiscalDocumentNumber,
+            ReceiptDateTime = receipt.SettlementDate,
+            TotalAmount = receipt.TotalSum,
+            VatAmount = receipt.VatSum,
+            AppliedSno = receipt.TaxationSystem
+        };
 
         private void RunButton_Click(object sender, RoutedEventArgs e)
         {
@@ -122,9 +117,19 @@ namespace charlie_bravo_bd.Results
                 : p.TaxSystem;
 
             var summaries = new List<ValidationSummary>();
-            Regex? fdRegex = string.IsNullOrWhiteSpace(p.FdNumberPattern)
-                ? null
-                : new Regex(p.FdNumberPattern);
+            Regex? fdRegex = null;
+            if (!string.IsNullOrWhiteSpace(p.FdNumberPattern))
+            {
+                try
+                {
+                    fdRegex = new Regex(p.FdNumberPattern);
+                }
+                catch (ArgumentException)
+                {
+                    Fail("Шаблон номера ФД — некорректное регулярное выражение.");
+                    return;
+                }
+            }
 
             bool hasDb = !string.IsNullOrWhiteSpace(_dbPath);
             string effectiveDbPath = hasDb ? _dbPath : Path.GetTempFileName();
@@ -169,7 +174,7 @@ namespace charlie_bravo_bd.Results
         }
 
         private static void ApplyExtraSettings(
-            CheckReceipt receipt,
+            Receipt receipt,
             ValidationSummary summary,
             CheckParameters p,
             Regex? fdRegex)
