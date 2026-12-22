@@ -1,0 +1,75 @@
+<Window x:Class="WpfApp1.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Настройки проверки чеков"
+        Width="460" Height="560"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="CanMinimize">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0">
+            <GroupBox Header="Система налогообложения" Padding="8" Margin="0,0,0,10">
+                <ComboBox x:Name="SnoComboBox"
+                          DisplayMemberPath="Name"
+                          SelectedValuePath="Code"/>
+            </GroupBox>
+
+            <GroupBox Header="Лимиты" Padding="8" Margin="0,0,0,10">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="220"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0" Text="Минимальная сумма чека, ₽" VerticalAlignment="Center" Margin="0,0,0,6"/>
+                    <TextBox x:Name="MinAmountTextBox" Grid.Row="0" Grid.Column="1" Margin="0,0,0,6"/>
+
+                    <TextBlock Grid.Row="1" Text="Максимальная сумма чека, ₽" VerticalAlignment="Center" Margin="0,0,0,6"/>
+                    <TextBox x:Name="MaxAmountTextBox" Grid.Row="1" Grid.Column="1" Margin="0,0,0,6"/>
+
+                    <TextBlock Grid.Row="2" Text="Допуск по сумме НДС, ₽" VerticalAlignment="Center" Margin="0,0,0,6"/>
+                    <TextBox x:Name="VatToleranceTextBox" Grid.Row="2" Grid.Column="1" Text="0,01" Margin="0,0,0,6"/>
+
+                    <TextBlock Grid.Row="3" Text="Дата чека с" VerticalAlignment="Center" Margin="0,0,0,6"/>
+                    <DatePicker x:Name="DateFromPicker" Grid.Row="3" Grid.Column="1" Margin="0,0,0,6"/>
+
+                    <TextBlock Grid.Row="4" Text="Дата чека по" VerticalAlignment="Center"/>
+                    <DatePicker x:Name="DateToPicker" Grid.Row="4" Grid.Column="1"/>
+                </Grid>
+            </GroupBox>
+
+            <GroupBox Header="Шаблоны и правила" Padding="8" Margin="0,0,0,10">
+                <StackPanel>
+                    <TextBlock Text="Шаблон номера ФД (регулярное выражение)" Margin="0,0,0,4"/>
+                    <TextBox x:Name="FdPatternTextBox" Text="^\d{1,20}$" Margin="0,0,0,8"/>
+                    <CheckBox x:Name="CheckVatCheckBox" Content="Проверять ставку и сумму НДС" IsChecked="True" Margin="0,0,0,4"/>
+                    <CheckBox x:Name="CheckSnoCheckBox" Content="Проверять соответствие СНО правилам (TaxRules)" IsChecked="True"/>
+                </StackPanel>
+            </GroupBox>
+        </StackPanel>
+
+        <TextBlock x:Name="StatusTextBlock" Grid.Row="1"
+                   Text="Готово к запуску." TextWrapping="Wrap"
+                   VerticalAlignment="Top" Margin="2,4,2,0"/>
+
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button x:Name="RunButton" Content="Запустить проверку"
+                    Width="150" Height="30" Margin="0,0,8,0" Click="RunButton_Click"/>
+            <Button x:Name="RepeatButton" Content="Повторить проверку"
+                    Width="150" Height="30" Margin="0,0,8,0" IsEnabled="False" Click="RepeatButton_Click"/>
+            <Button Content="Закрыть" Width="70" Height="30" Click="CloseButton_Click"/>
+        </StackPanel>
+    </Grid>
+</Window>
